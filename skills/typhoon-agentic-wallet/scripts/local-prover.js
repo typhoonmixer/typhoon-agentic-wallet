@@ -39,6 +39,7 @@
 // "retry later" and "refused" stay apart. The binary, and what it proves, are the same for
 // payments and swaps.
 import { spawn } from "node:child_process";
+import { startRpcRelay } from "./rpc-relay.js";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { redact, urlSecretForms } from "./redact.js";
@@ -105,8 +106,16 @@ export class LocalProofProvider {
         const screening = screeningUrl
             ? this.screen(screeningUrl, params, scrub).then((additionalData) => ({ additionalData }), (error) => ({ error }))
             : undefined;
-        const env = { ...proverEnvironment(), TYPHOON_RPC_URL: rpcUrl };
-        const outcome = await run(binary, ["--chain-id", chainId], JSON.stringify(params), env);
+        // The prover reads the node through a local relay that paces and retries (./rpc-relay.js).
+        const relay = await startRpcRelay(rpcUrl);
+        let outcome;
+        try {
+            const env = { ...proverEnvironment(), TYPHOON_RPC_URL: relay.url };
+            outcome = await run(binary, ["--chain-id", chainId], JSON.stringify(params), env);
+        }
+        finally {
+            await relay.close();
+        }
         const reply = parseReply(outcome);
         if (reply.error) {
             const { code, message, data } = reply.error;
