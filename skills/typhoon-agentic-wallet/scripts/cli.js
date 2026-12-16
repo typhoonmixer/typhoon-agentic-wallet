@@ -87,7 +87,8 @@
 // TYPHOON_SCREENING_URL is set: it has them proven by Starkscan's STRK20 prover relay.
 import { accessSync, chmodSync, constants as fsConstants, existsSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { Contract, RpcProvider, shortString } from "starknet";
+import { Contract, shortString } from "starknet";
+import { rpcProvider } from "./rpc.js";
 import { TyphoonAgent, createAgentPrivateTransfers, } from "./agent.js";
 import { getAgentFee, getOpenNoteScreeningPolicy, poolScreeningRefusalFrom } from "./chain.js";
 import { TyphoonError, typhoonErrorFrom } from "./guardrails.js";
@@ -259,7 +260,7 @@ async function discoveryProvider(pool, provingBlock) {
         import("@starkware-libs/starknet-privacy-sdk/testing"),
         import("@starkware-libs/starknet-privacy-sdk/abi"),
     ]));
-    const atProvingBlock = new RpcProvider({ nodeUrl: env("TYPHOON_RPC_URL"), blockIdentifier: Number(provingBlock) });
+    const atProvingBlock = rpcProvider(env("TYPHOON_RPC_URL"), { blockIdentifier: Number(provingBlock) });
     const contract = new Contract({ abi: PrivacyPoolABI, address: pool, providerOrAccount: atProvingBlock }).typedv2(PrivacyPoolABI);
     // At most 4 reads at once, each retried (discovery otherwise sends one read per note at once,
     // which a public node answers with rate-limit errors). The SDK's limiter wraps the pool in a
@@ -310,7 +311,7 @@ async function chainIdOf(provider) {
     return configured || served;
 }
 async function agentFromEnv() {
-    const provider = new RpcProvider({ nodeUrl: env("TYPHOON_RPC_URL") });
+    const provider = rpcProvider(env("TYPHOON_RPC_URL"));
     const viewingKey = secret("TYPHOON_VIEWING_KEY");
     const agentPrivateKey = secret("TYPHOON_AGENT_KEY");
     const chainId = await chainIdOf(provider);
