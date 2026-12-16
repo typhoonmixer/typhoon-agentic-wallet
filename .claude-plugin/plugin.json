@@ -5,6 +5,7 @@
   "author": {
     "name": "Typhoon"
   },
+  "license": "MIT",
   "homepage": "https://github.com/typhoonmixer/typhoon-agentic-wallet",
   "keywords": [
     "starknet",

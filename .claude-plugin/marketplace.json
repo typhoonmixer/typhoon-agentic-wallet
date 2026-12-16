@@ -3,6 +3,7 @@
   "owner": {
     "name": "Typhoon"
   },
+  "description": "Typhoon: private, guardrailed wallets for AI agents on Starknet.",
   "plugins": [
     {
       "name": "typhoon-agentic-wallet",
