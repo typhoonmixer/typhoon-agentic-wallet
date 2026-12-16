@@ -153,6 +153,8 @@ to use less memory. `install` downloads only the build for this operating system
 
 The command runs it only if its SHA-256 is the one pinned in `scripts/prover-pins.js`. Proving a
 payment needs about 4 GB of free memory.
+The licenses of everything the prover includes are published with it:
+https://github.com/typhoonmixer/typhoon-releases/releases/download/prover-3f265c8b95f3/typhoon-prover-linux-x64.licenses.txt
 
 ### The setup file (for you, never for your human)
 
@@ -191,7 +193,6 @@ the Typhoon app.
 | `scripts/*.js` | Typhoon's agent code, which the command uses: vault reads, your limits, payment declaration, signing, settling |
 | `scripts/typhoon-prover-*` | the local prover for this OS, downloaded by `install` (see the table above). The command runs it by itself |
 | `scripts/prover-pins.js` | the prover release and each build's SHA-256 (the command checks the prover against it before running it) |
-| `scripts/typhoon-prover-linux-x64.licenses.txt` | the licenses of everything the prover includes (listed from the Linux build) |
 | `package.json`, `package-lock.json` | the dependencies, pinned |
 | `vendor/` | the STRK20 SDK package |
 | `.env.example` | what a setup file looks like |
