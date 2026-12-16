@@ -94,7 +94,7 @@ import { TyphoonError, typhoonErrorFrom } from "./guardrails.js";
 import { limitsReport } from "./limits.js";
 import { LocalProofProvider, sha256File } from "./local-prover.js";
 import { MAINNET, avnuSwap, bridgeInClaim, bridgeInInstructions, bridgeOut, cctpChain, ekuboSwap, endurStake, evmAddress, parseAdapterCalldata, protocolById, protocolsFor, vesuLend, vesuUnlend, } from "./protocols.js";
-import { PROVER_SHA256 } from "./prover-pins.js";
+import { PROVER_FILES, PROVER_SHA256, proverPlatform } from "./prover-pins.js";
 import { redact, secretForms, urlSecretForms } from "./redact.js";
 import { arcxCancel, arcxLimitOrder, arcxMarketOrder, arcxMarkets, arcxOpenOrders, opusBorrow, opusClose, opusDeposit, opusOpen, opusRepay, opusTroves, opusWithdraw, supervegaBuy, supervegaClaim, supervegaExercise, supervegaMarkets, trovesClaim, trovesDeposit, trovesPosition, trovesStrategies, trovesVault, trovesWithdraw, } from "./apps.js";
 import { appNameFelt, parseCollect, parseShadowCalls, shadowAccountState, vaultShadowAccount } from "./shadow.js";
@@ -184,9 +184,9 @@ async function loadStrk20() {
     return strk20Loaded;
 }
 /**
- * The skill's own prover: `typhoon-prover-<platform>-<arch>` next to this script, run only if its
- * SHA-256 is the one pinned when the skill was built (a swapped or damaged binary is refused, and
- * never made executable). Another binary needs TYPHOON_PROVER_BINARY and its SHA-256 in
+ * The skill's own prover: this OS's build (PROVER_FILES, e.g. typhoon-prover-macos-arm64), which
+ * `install` downloads next to this script; run only if its SHA-256 is the one pinned in
+ * prover-pins.js (a swapped or damaged binary is refused, and never made executable). Another binary needs TYPHOON_PROVER_BINARY and its SHA-256 in
  * TYPHOON_PROVER_SHA256. It reads the block's state from TYPHOON_RPC_URL.
  */
 /** A STRK20 screening service the local prover asks (TYPHOON_SCREENING_URL); none by default. */
@@ -194,11 +194,15 @@ function screeningServiceUrl() {
     return env("TYPHOON_SCREENING_URL", false) || undefined;
 }
 function localProver(strk20, chainId, screeningUrl) {
-    const platform = `${process.platform}-${process.arch}`;
+    const platform = proverPlatform();
     const custom = env("TYPHOON_PROVER_BINARY", false);
-    const binary = custom || fileURLToPath(new URL(`./typhoon-prover-${platform}`, import.meta.url));
+    const file = PROVER_FILES[platform];
+    if (!custom && !file) {
+        throw new Error(`no local prover is built for ${platform}; set TYPHOON_PROVER_URL to a STRK20 proving service`);
+    }
+    const binary = custom || fileURLToPath(new URL(`./${file}`, import.meta.url));
     if (!existsSync(binary)) {
-        throw new Error(`no local prover for ${platform} (${binary}); set TYPHOON_PROVER_URL to a STRK20 proving service`);
+        throw new Error(`no local prover for ${platform} (${binary}): run \`node scripts/typhoon-agent.mjs install\`, or set TYPHOON_PROVER_URL to a STRK20 proving service`);
     }
     const pinned = (custom ? env("TYPHOON_PROVER_SHA256", false) : PROVER_SHA256[platform])?.toLowerCase().replace(/^0x/, "");
     if (!pinned) {

@@ -62,6 +62,17 @@ const PROVER_ENVIRONMENT = [
     "https_proxy",
     "http_proxy",
     "no_proxy",
+    // Windows: programs need these system paths (networking and TLS fail without SystemRoot).
+    "SystemRoot",
+    "SystemDrive",
+    "windir",
+    "TEMP",
+    "TMP",
+    "USERPROFILE",
+    "LOCALAPPDATA",
+    "APPDATA",
+    "PATHEXT",
+    "ComSpec",
 ];
 /** The environment the prover runs with: `source` without anything not on the list above. */
 export function proverEnvironment(source = process.env) {

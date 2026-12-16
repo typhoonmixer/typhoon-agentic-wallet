@@ -3,7 +3,7 @@ name: typhoon-agentic-wallet
 description: Typhoon Agentic Wallet. Private ERC-20 payments, swaps, staking, lending, USDC bridging and Starknet apps for AI agents, through Typhoon and StarkWare's STRK20 privacy pool, under guardrails the human owner sets and every transaction's quantum-resistant STARK proof enforces. Use when asked to pay, send, transfer or withdraw tokens privately from a Typhoon vault, to swap, stake or lend them privately through a protocol the owner allows (AVNU, Ekubo, Endur, Vesu), to send USDC to or receive it from Ethereum, Base, Arbitrum, Optimism or Polygon through StarkWare's Privacy Bridge, to use Troves vaults, Opus troves, SuperVega options, the ArcX points market or OFFMARKET (Polymarket) privately, to report the vault's status, or to say what the agent may still spend. Also use when your human says "install the skill typhoon-agentic-wallet" or asks you to set up Typhoon: you then do the whole setup yourself (First-time setup).
 metadata: {"author":"typhoon","version":"0.2.0"}
 keywords: [typhoon-agentic-wallet, agent-wallet-setup, starknet, strk20, typhoon, privacy, private-payments, private-swaps, defi, lending, bridge, cctp, shadow-accounts, troves, opus, supervega, arcx, offmarket, guardrails, agent-wallet, zk-proofs, snip-36, erc20]
-compatibility: "Node.js 24+ with npm; npm packages starknet@10.8.0 and @starkware-libs/starknet-privacy-sdk@0.14.4-rc.2 (from vendor/), installed in this folder from package-lock.json; local prover: Linux x86-64 with AVX2, glibc 2.28+, about 4 GB free memory; a Starknet JSON-RPC 0.10 node that serves storage proofs"
+compatibility: "Node.js 24+ with npm; npm packages starknet@10.8.0 and @starkware-libs/starknet-privacy-sdk@0.14.4-rc.2 (from vendor/), installed in this folder from package-lock.json; local prover (downloaded by install for this OS): Linux x86-64 with AVX2 and glibc 2.28+, macOS 11+ (Apple Silicon or Intel) or Windows x86-64, about 4 GB free memory; a Starknet JSON-RPC 0.10 node that serves storage proofs"
 allowed-tools: [Bash, Read]
 user-invocable: true
 ---
@@ -82,13 +82,15 @@ units, and never show them raw JSON.
 1. **Install.** From this skill's folder (the folder holding this SKILL.md), run:
    `node scripts/typhoon-agent.mjs install`
    It installs exactly the packages `package-lock.json` pins (the same as running
-   `npm ci --ignore-scripts --omit=dev` here), fetches the local prover if the skill came without
-   it (and keeps it only if its SHA-256 is the pinned one), and reports this machine in `machine`.
+   `npm ci --ignore-scripts --omit=dev` here), checks this machine's operating system and downloads
+   only the local prover built for it (Linux, macOS or Windows) from Typhoon's public releases
+   (github.com/typhoonmixer/typhoon-releases), keeping it only if its SHA-256 is the pinned one,
+   and reports this machine in `machine`.
    If it answers `NOT_INSTALLED` because Node.js is older than 24, install Node.js 24 or later
    yourself (for example with nvm) and run it again. If `machine.localProver` is false or
    `machine.enoughMemoryToProve` is false, payments can't be proven on this machine: tell your
    human in plain words that this computer can't make private payments and that Typhoon needs a
-   Linux computer with at least 4 GB of free memory for you.
+   Linux, Mac or Windows (64-bit) computer with at least 4 GB of free memory for you.
 2. **Connect.** If `install` says `connected: false`, say its `tellHuman` text to your human (in
    your own words if you like, but keep the steps: Typhoon app, Agents, choose you, "Download setup
    file"). When they say it is downloaded, run:
@@ -138,10 +140,19 @@ it; the skill carries it, built from StarkWare's source (starknet-privacy commit
 `install` again whenever the skill is updated. Until the packages are installed, every command
 answers `NOT_INSTALLED` (with `fix`, the command to run).
 
-Payments are proven on this machine by `scripts/typhoon-prover-linux-x64`, StarkWare's own
-transaction prover built to use less memory. The command runs it only if its SHA-256 is the one
-the skill was built with. It needs Linux on x86-64 with an AVX2 CPU (Intel since 2013, AMD since
-2015), glibc 2.28+, and about 4 GB of free memory while a payment is proven.
+Payments are proven on this machine by the local prover, StarkWare's own transaction prover built
+to use less memory. `install` downloads only the build for this operating system, from the release
+`scripts/prover-pins.js` names in github.com/typhoonmixer/typhoon-releases:
+
+| Machine (`machine.platform`) | Prover file in `scripts/` |
+|---|---|
+| Linux x86-64 (`linux-x64`): AVX2 CPU (Intel since 2013, AMD since 2015), glibc 2.28+ | `typhoon-prover-linux-x64` |
+| macOS 11+ on Apple Silicon (`darwin-arm64`) | `typhoon-prover-macos-arm64` |
+| macOS 11+ on Intel (`darwin-x64`) | `typhoon-prover-macos-x64` |
+| Windows x86-64 (`win32-x64`) | `typhoon-prover-windows-x64.exe` |
+
+The command runs it only if its SHA-256 is the one pinned in `scripts/prover-pins.js`. Proving a
+payment needs about 4 GB of free memory.
 
 ### The setup file (for you, never for your human)
 
@@ -178,9 +189,9 @@ the Typhoon app.
 |---|---|
 | `scripts/typhoon-agent.mjs` | the command you run (`install`, `connect`, and every command below) |
 | `scripts/*.js` | Typhoon's agent code, which the command uses: vault reads, your limits, payment declaration, signing, settling |
-| `scripts/typhoon-prover-linux-x64` | the local prover (fetched by `install` if the skill came without it). The command runs it by itself |
-| `scripts/typhoon-prover-linux-x64.provenance` | what the prover was built from, with its SHA-256 (the command checks the prover against it before running it) |
-| `scripts/typhoon-prover-linux-x64.licenses.txt` | the licenses of everything the prover includes |
+| `scripts/typhoon-prover-*` | the local prover for this OS, downloaded by `install` (see the table above). The command runs it by itself |
+| `scripts/prover-pins.js` | the prover release and each build's SHA-256 (the command checks the prover against it before running it) |
+| `scripts/typhoon-prover-linux-x64.licenses.txt` | the licenses of everything the prover includes (listed from the Linux build) |
 | `package.json`, `package-lock.json` | the dependencies, pinned |
 | `vendor/` | the STRK20 SDK package |
 | `.env.example` | what a setup file looks like |
