@@ -478,7 +478,7 @@ Real-world):
 | `usa-card` | a one-time US Visa card for one online shop | `card buy` | $5-1000, no fee, no KYC |
 | `intl-card` | a one-time international card | `card buy --intl` | $100-1000, whole dollars, 3.8%, no KYC |
 | `gift-cards` | gift cards (Amazon, Steam, …) | `giftcard buy` | $5-9000, ~4.8%, no KYC |
-| `subscriptions` | a reloadable card for subscriptions | `reloadable setup`, `reloadable fund --create`, `reloadable balance` | $5-10000, no fee, 3-step verification |
+| `subscriptions` | a reloadable card for subscriptions | `reloadable setup`, `reloadable fund --create`, `reloadable balance`, `reloadable withdraw` | $5-10000, no fee, 3-step verification |
 | `venmo-paypal` | paying a person on Venmo or PayPal | `payout` | $5-1000, 4.9%, $1.50 minimum, identity check |
 | `bank` | paying a bank account (a supplier, a bill) | `pay-bill` | $10-50000, 0.25%, $1.50 minimum, identity check |
 | `debit-payouts` | sending money to someone's debit card | `push` | $10-9541.98, 4.8%, $1.50 minimum |
@@ -591,6 +591,14 @@ node scripts/typhoon-agent.mjs reloadable fund --amount 15.99 --merchant "Netfli
 node scripts/typhoon-agent.mjs reloadable fund-from-balance --amount 15.99 [--create] [--reusable | --single-use]
 node scripts/typhoon-agent.mjs reloadable fund --amount 15.99 --from-laso-balance [--create] [--reusable | --single-use]
 node scripts/typhoon-agent.mjs reloadable create --amount 15.99 [--reusable | --single-use]
+# 4. Withdraw unused reloadable card balance back to the subscriptions Base wallet (0% fee, $2-$10,000; never accepts external addresses):
+node scripts/typhoon-agent.mjs reloadable withdraw --all [--card CARD_ID]
+node scripts/typhoon-agent.mjs reloadable withdraw --amount 25.00 [--card CARD_ID] [--to-laso-balance]
+#    Sends USDC on Base directly to the subscriptions service's own derived Base wallet (usually
+#    within a few minutes; check `reloadable balance` until `baseWalletUsdc` updates). To return
+#    that Base USDC into the Starknet vault, generate CCTP deposit instructions with
+#    `bridge-in --chain base --amount <USDC_BASE_UNITS>` (sending the burn transaction from Base
+#    requires a small amount of Base ETH for gas), then run `claim --chain base --tx <0xBURN_TX_HASH>`.
 node scripts/typhoon-agent.mjs subscriptions check
 # the reloadable card's recent charges against the subscriptions you funded. A charge by any
 # other merchant freezes the service back to "ask every time" (until your human approves your

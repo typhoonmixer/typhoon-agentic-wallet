@@ -17,6 +17,7 @@
 //   typhoon-agent reloadable fund --amount <USD> --merchant <subscription> [--why <text>] [--create] [--reusable|--single-use] [--from-laso-balance]
 //   typhoon-agent reloadable fund-from-balance --amount <USD> [--create] [--reusable|--single-use]
 //   typhoon-agent reloadable create --amount <USD> [--reusable|--single-use]
+//   typhoon-agent reloadable withdraw (--all | --amount <USD>) [--card <id>] [--to-laso-balance]
 //   typhoon-agent subscriptions check               (the reloadable card's charges against the subscriptions bought)
 //   typhoon-agent payout --platform venmo|paypal --to <phone|email> --first <name> --last <name> --amount <USD> [--why <text>]
 //   typhoon-agent payout-status --id <payment id> | payout-recipients --platform venmo|paypal
@@ -35,8 +36,8 @@ import { checkProductPage } from "./product-page.js";
 import { BaseReader, BASE, evmAddressOf, lasoSeedOf, serviceWalletKey, usdcText, usdcUnits } from "./evm.js";
 import { Laso, LasoError, LasoSessionFile, LASO } from "./laso.js";
 import { OrderBook, PRODUCTS, findUsaCard, ledgerCsv, runOrder } from "./orders.js";
-import { assertReloadableReady, checkReloadableAlreadyFunded, fundReloadableFromAccountBalance, readReloadableBalance, runReloadableSetup, tryAutoFundFromLasoBalance, waitAndCreateReloadableCard } from "./reloadable.js";
-import { SERVICES, serviceByKind, serviceById, serviceMode } from "./services.js";
+import { assertReloadableReady, checkReloadableAlreadyFunded, fundReloadableFromAccountBalance, readReloadableBalance, runReloadableSetup, tryAutoFundFromLasoBalance, waitAndCreateReloadableCard, withdrawReloadableBalance } from "./reloadable.js";
+import { SERVICES, ServiceRouteError, serviceByKind, serviceById, serviceMode } from "./services.js";
 export const SHOP_COMMANDS = new Set(["wallets", "card-wallet", "approvals", "shop", "card", "orders", "giftcard", "payout", "payout-status", "payout-recipients", "pay-bill", "bank-recipients", "reloadable", "subscriptions", "push", "laso-link", "ledger", "profile"]);
 const TELL_HUMAN_SETUP = "To let me buy things for you in the real world, open the Typhoon app, go to Agents, choose me, click \"Download setup file\" and tell me when it's downloaded.";
 /** How long a rerun of an order waits for the owner's approval before it stops (it can run again). */
@@ -664,7 +665,37 @@ export async function shopCommand(command, args, ctx) {
                 print({ ok: true, cardId: c.card_id, last4: c.last4, expiry: c.expiry, status: c.status, balanceUsd: c.balance, spendLimitUsd: c.spend_limit, reusable: c.reusable, next: `typhoon-agent card show --type reloadable --id ${c.card_id}` });
                 return;
             }
-            throw new Error("usage: typhoon-agent reloadable setup | balance | status | fund --amount <USD> --merchant <subscription> [--create] [--reusable|--single-use] [--from-laso-balance] | fund-from-balance --amount <USD> [--create] | create --amount <USD> [--reusable|--single-use]");
+            if (sub === "withdraw") {
+                const forbidden = ["to", "address", "destination", "destination-address", "recipient", "wallet", "chain", "network", "token", "currency"];
+                for (const name of forbidden) {
+                    if (optionalFlag(rest, name) !== undefined || hasFlag(rest, name))
+                        throw new ServiceRouteError(service, "/withdraw-card-balance", "only back to its own Laso balance or own Base wallet");
+                }
+                const all = hasFlag(rest, "all");
+                const rawAmount = optionalFlag(rest, "amount");
+                const amountText = rawAmount !== undefined ? dollars(rest, "amount", 2, 10000).text : undefined;
+                const cardId = optionalFlag(rest, "card");
+                const toLasoBalance = hasFlag(rest, "to-laso-balance");
+                const out = await withdrawReloadableBalance({
+                    laso: lasoFor(service),
+                    wallet: walletOf(service).address,
+                    amountText,
+                    all,
+                    cardId,
+                    toLasoBalance,
+                });
+                book.record({
+                    at: new Date().toISOString(),
+                    type: "reloadable-withdraw",
+                    amount: out.amountText,
+                    destination: out.destination,
+                    ...(out.destinationAddress ? { destinationAddress: out.destinationAddress } : {}),
+                    ...(out.withdrawalId ? { withdrawalId: out.withdrawalId } : {}),
+                });
+                print(out);
+                return;
+            }
+            throw new Error("usage: typhoon-agent reloadable setup | balance | status | fund --amount <USD> --merchant <subscription> [--create] [--reusable|--single-use] [--from-laso-balance] | fund-from-balance --amount <USD> [--create] | create --amount <USD> [--reusable|--single-use] | withdraw (--all | --amount <USD>) [--card <id>] [--to-laso-balance]");
         }
         case "subscriptions": {
             if (sub !== "check")

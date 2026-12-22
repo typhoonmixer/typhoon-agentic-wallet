@@ -2,7 +2,7 @@
 // readiness checks, read-only balance & status reporting, idempotent funding recovery, and
 // single-step fund + create card flows.
 import { randomUUID } from "node:crypto";
-import { usdcText } from "./evm.js";
+import { checksumAddress, usdcText } from "./evm.js";
 import { LASO, LasoError } from "./laso.js";
 
 const ACTIVE_TOPUP_STATUSES = new Set(["queued", "paid", "bridging", "delivered", "credited"]);
@@ -444,6 +444,15 @@ export async function readReloadableBalance({ laso, base, wallet }) {
         status: t.status,
         ...(t.created_at ? { createdAt: new Date(normalizeTimestampMs(t.created_at)).toISOString() } : {}),
     }));
+    const withdrawals = (Array.isArray(history?.card_events) ? history.card_events : [])
+        .filter((e) => e?.event_type === "withdrawal" || e?.event_type === "withdrawalCompleted")
+        .map((e) => ({
+            eventType: e.event_type,
+            withdrawalId: e.withdrawal_id ?? e.id,
+            amountUsd: Number(e.amount ?? 0),
+            ...(e.destination_address ? { destinationAddress: e.destination_address } : {}),
+            ...(e.created_at ? { createdAt: new Date(normalizeTimestampMs(e.created_at)).toISOString() } : {}),
+        }));
     const cards = (Array.isArray(cardsData?.cards) ? cardsData.cards : []).map((c) => ({
         cardId: c.card_id,
         last4: c.last4,
@@ -465,6 +474,7 @@ export async function readReloadableBalance({ laso, base, wallet }) {
             withdrawableUsd: deposit?.withdrawable !== undefined ? Number(deposit.withdrawable) : undefined,
         },
         topUps,
+        ...(withdrawals.length ? { withdrawals } : {}),
         openCards,
         cards,
         setup: {
@@ -705,5 +715,122 @@ export async function tryAutoFundFromLasoBalance({
         neededUsd: created.neededUsd,
         message: "Top-up from Laso account balance submitted and still confirming. Run the next command once the balance reflects the deposit (do not re-fund).",
         next: created.next,
+    };
+}
+
+/**
+ * Withdraws unused reloadable card issuer balance as USDC on Base directly to the subscriptions
+ * service's own derived Base wallet w_k (or to the Laso account balance when `toLasoBalance` is
+ * true). Never accepts an arbitrary destination address.
+ */
+export async function withdrawReloadableBalance({
+    laso,
+    wallet,
+    amountText,
+    all = false,
+    cardId,
+    toLasoBalance = false,
+    idempotencyKey,
+}) {
+    if (all && amountText !== undefined)
+        throw new Error("pass either --amount or --all, not both");
+    if (!all && amountText === undefined)
+        throw new Error("pass --amount <USD> or --all");
+
+    const ownWallet = checksumAddress(wallet);
+    if (laso?.address && laso.address.toLowerCase() !== ownWallet.toLowerCase()) {
+        throw new LasoError("TY_SERVICE_ROUTE", "withdrawal destination must match the subscriptions service's own derived Base wallet", { final: true, charged: false });
+    }
+
+    const issuer = await laso.call("GET", "/get-card-issuer-status");
+    const issuerStatus = String(issuer?.status ?? "not_started").toLowerCase();
+    if (issuerStatus !== "linked") {
+        throw new LasoError("RELOADABLE_SETUP_REQUIRED", `card issuer is not linked (status: ${issuerStatus}); nothing was withdrawn`, { final: true, charged: false });
+    }
+
+    const [deposit, cardsData] = await Promise.all([
+        laso.call("GET", "/get-card-deposit-address"),
+        cardId ? laso.call("GET", "/get-card-data", { query: { card_type: LASO.CARD_TYPES.reloadable } }) : Promise.resolve(undefined),
+    ]);
+
+    let card;
+    if (cardId) {
+        const list = Array.isArray(cardsData?.cards) ? cardsData.cards : [];
+        const match = list.find((c) => c.card_id === cardId);
+        if (!match) {
+            throw new LasoError("CARD_NOT_FOUND", `reloadable card ${cardId} was not found on this account`, { final: true, charged: false });
+        }
+        card = {
+            cardId: match.card_id,
+            last4: match.last4,
+            status: match.status,
+            balanceUsd: Number(match.balance ?? 0),
+        };
+    }
+
+    const balanceUsd = deposit?.balance !== undefined ? Number(deposit.balance) : undefined;
+    const withdrawableUsd = deposit?.withdrawable !== undefined ? Number(deposit.withdrawable) : balanceUsd;
+
+    let amount;
+    let resolvedAmountText;
+    if (all) {
+        if (withdrawableUsd === undefined || !Number.isFinite(withdrawableUsd)) {
+            throw new LasoError("WITHDRAW_BALANCE_UNAVAILABLE", "could not read withdrawable reloadable card balance from Laso", { final: false, charged: false });
+        }
+        const floored = Math.floor(withdrawableUsd * 100 + 1e-9) / 100;
+        if (floored < 2) {
+            throw new LasoError("WITHDRAW_BELOW_MINIMUM", `withdrawable reloadable card balance ($${floored.toFixed(2)}) is below Laso's $2.00 minimum withdrawal`, { final: true, charged: false });
+        }
+        amount = Math.min(floored, 10000);
+        resolvedAmountText = amount.toFixed(2);
+    }
+    else {
+        amount = Number(amountText);
+        if (!Number.isFinite(amount) || amount < 2 || amount > 10000) {
+            throw new LasoError("WITHDRAW_AMOUNT_RANGE", "reloadable card withdrawal amount must be between $2 and $10,000", { final: true, charged: false });
+        }
+        resolvedAmountText = amount.toFixed(2);
+        if (withdrawableUsd !== undefined && Number.isFinite(withdrawableUsd) && amount > withdrawableUsd + 0.001) {
+            throw new LasoError(
+                "INSUFFICIENT_WITHDRAWABLE_BALANCE",
+                `requested $${resolvedAmountText} exceeds withdrawable reloadable card balance ($${withdrawableUsd.toFixed(2)}${balanceUsd !== undefined ? `; total issuer balance $${balanceUsd.toFixed(2)}` : ""})`,
+                { final: true, charged: false },
+            );
+        }
+    }
+
+    const body = toLasoBalance ? { amount } : { amount, destination_address: ownWallet };
+    const key = idempotencyKey ?? `typhoon-withdraw-${ownWallet}-${resolvedAmountText}-${new Date().toISOString().slice(0, 16)}`;
+    const answer = await laso.call("POST", "/withdraw-card-balance", { body, idempotencyKey: key });
+
+    const usdcBaseUnits = String(Math.round(amount * 1e6));
+    const destination = toLasoBalance ? "laso_balance" : "base_wallet";
+    const destinationAddress = toLasoBalance ? (answer?.destination_address ?? undefined) : ownWallet;
+
+    return {
+        ok: true,
+        withdrawalId: answer?.withdrawal_id ?? answer?.id,
+        status: answer?.status ?? "requested",
+        amountUsd: amount,
+        amountText: resolvedAmountText,
+        feeUsd: 0,
+        destination,
+        ...(destinationAddress ? { destinationAddress } : {}),
+        chain: "base",
+        token: "USDC",
+        ...(card ? { card } : {}),
+        cardIssuer: {
+            ...(balanceUsd !== undefined ? { balanceUsd } : {}),
+            ...(withdrawableUsd !== undefined ? { withdrawableUsd } : {}),
+        },
+        tellHuman: toLasoBalance
+            ? `I requested a $${resolvedAmountText} withdrawal from your reloadable card balance to your Laso account balance (no fee). It usually settles within a few minutes.`
+            : `I requested a $${resolvedAmountText} USDC withdrawal from your reloadable card balance to your Typhoon subscriptions Base wallet (${ownWallet}, no fee). The card issuer usually pays out on Base within a few minutes and will email you when it is sent.`,
+        next: toLasoBalance
+            ? "Wait a few minutes, then check: typhoon-agent reloadable balance"
+            : [
+                "Wait a few minutes, then verify the Base USDC payout arrived: typhoon-agent reloadable balance",
+                `To return that Base USDC to your Starknet Typhoon vault: typhoon-agent bridge-in --chain base --amount ${usdcBaseUnits} (requires a small amount of Base ETH on ${ownWallet} for gas to submit the CCTP burn), then typhoon-agent claim --chain base --tx <0xBURN_TX_HASH>`,
+            ],
     };
 }
