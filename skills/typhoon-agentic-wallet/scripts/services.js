@@ -60,6 +60,8 @@ export const SERVICES = [
             "/verify-card-issuer-link",
             "/get-card-issuer-identity",
             "/share-card-issuer-identity",
+            "/submit-card-issuer-identity",
+            "/get-card-deposit-address",
             "/get-kyc-link",
             "/get-kyc-status",
             // Only to its own Laso balance: `checkRoute` refuses a destination_address.
