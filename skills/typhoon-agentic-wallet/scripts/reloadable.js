@@ -748,9 +748,10 @@ export async function withdrawReloadableBalance({
         throw new LasoError("RELOADABLE_SETUP_REQUIRED", `card issuer is not linked (status: ${issuerStatus}); nothing was withdrawn`, { final: true, charged: false });
     }
 
+    const fetchCards = () => laso.call("GET", "/get-card-data", { query: { card_type: LASO.CARD_TYPES.reloadable } });
     const [deposit, cardsData] = await Promise.all([
-        laso.call("GET", "/get-card-deposit-address"),
-        cardId ? laso.call("GET", "/get-card-data", { query: { card_type: LASO.CARD_TYPES.reloadable } }) : Promise.resolve(undefined),
+        laso.call("GET", "/get-card-deposit-address").catch(() => undefined),
+        cardId ? fetchCards() : Promise.resolve(undefined),
     ]);
 
     let card;
@@ -769,13 +770,39 @@ export async function withdrawReloadableBalance({
     }
 
     const balanceUsd = deposit?.balance !== undefined ? Number(deposit.balance) : undefined;
-    const withdrawableUsd = deposit?.withdrawable !== undefined ? Number(deposit.withdrawable) : balanceUsd;
+    let withdrawableUsd = deposit?.withdrawable !== undefined ? Number(deposit.withdrawable) : balanceUsd;
+    if (withdrawableUsd !== undefined && !Number.isFinite(withdrawableUsd))
+        withdrawableUsd = undefined;
+
+    // When the issuer's withdrawable balance cannot be read, `--all` falls back to the card
+    // balance reported by `GET /get-card-data`: the matched `--card`, or the single open card.
+    if (all && withdrawableUsd === undefined) {
+        let fallback;
+        if (card) {
+            fallback = card.balanceUsd;
+        }
+        else {
+            const data = await fetchCards().catch(() => undefined);
+            const open = (Array.isArray(data?.cards) ? data.cards : [])
+                .filter((c) => String(c.status ?? "").toLowerCase() === "open");
+            if (open.length > 1) {
+                throw new LasoError("WITHDRAW_CARD_REQUIRED", "could not read withdrawable reloadable card balance from Laso and more than one reloadable card is open; pass --card <id> or --amount <USD>", { final: true, charged: false });
+            }
+            if (open.length === 1) {
+                const c = open[0];
+                fallback = c.balance !== undefined && c.balance !== null ? Number(c.balance) : undefined;
+                card = { cardId: c.card_id, last4: c.last4, status: c.status, balanceUsd: fallback };
+            }
+        }
+        if (fallback !== undefined && Number.isFinite(fallback))
+            withdrawableUsd = fallback;
+    }
 
     let amount;
     let resolvedAmountText;
     if (all) {
         if (withdrawableUsd === undefined || !Number.isFinite(withdrawableUsd)) {
-            throw new LasoError("WITHDRAW_BALANCE_UNAVAILABLE", "could not read withdrawable reloadable card balance from Laso", { final: false, charged: false });
+            throw new LasoError("WITHDRAW_BALANCE_UNAVAILABLE", "could not read withdrawable reloadable card balance from Laso; pass --card <id> or --amount <USD>", { final: false, charged: false });
         }
         const floored = Math.floor(withdrawableUsd * 100 + 1e-9) / 100;
         if (floored < 2) {
