@@ -1,8 +1,8 @@
 import { createServer } from "node:http";
 import { randomBytes } from "node:crypto";
 import { patientFetch } from "./rpc.js";
-// A relay on 127.0.0.1 between the local prover and TYPHOON_RPC_URL. The prover has no retry: a
-// public node refusing a burst ("Too Many Requests") failed the whole proof. The relay sends at most
+// A relay on 127.0.0.1 between the local prover and TYPHOON_RPC_URL. The prover sends each read
+// once, so the relay paces reads for nodes that rate-limit bursts ("Too Many Requests"). The relay sends at most
 // MAX_IN_FLIGHT requests at a time and sends a refused one again (patientFetch). Its URL carries a
 // random path, so another local process can't use it, and never the node's own URL (or API key).
 const MAX_IN_FLIGHT = 4;

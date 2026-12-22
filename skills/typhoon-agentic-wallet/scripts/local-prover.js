@@ -1,5 +1,5 @@
 // The local SNIP-36 prover. The skill ships `typhoon-prover`, StarkWare's transaction prover built
-// as a one-shot command (prover/ in this repository), and the STRK20 SDK proves through it on the
+// as a one-shot command, and the STRK20 SDK proves through it on the
 // agent's machine instead of sending the payment to a remote proving service. The proof needs the
 // vault's viewing key (the guardrails derive runs inside it), so proving locally keeps that key on
 // the agent's machine.

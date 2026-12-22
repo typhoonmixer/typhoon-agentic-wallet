@@ -219,6 +219,8 @@ function connect() {
     agentName: agentName ?? null,
     vault: settings.TYPHOON_VAULT,
     chain: settings.TYPHOON_CHAIN_ID,
+    // Wallets on Base for real-world purchases (Laso), one per service: in setup files from the app since 2026-12.
+    realWorldWallets: Boolean(settings.TYPHOON_LASO_SEED && !settings.TYPHOON_LASO_SEED.startsWith("<")),
     storedAt: setupFile,
     downloadedCopyDeleted: removed,
     next: "run: node scripts/typhoon-agent.mjs register, then status",
@@ -250,6 +252,8 @@ if (!process.env.TYPHOON_VAULT) {
     }, 1);
   }
 }
+// Where cli.js keeps the agent's real-world orders, ledger and Laso sign-in (mode 600 files).
+process.env.TYPHOON_CONFIG_DIR = configDir;
 try {
   await import("./cli.js");
 } catch (error) {
