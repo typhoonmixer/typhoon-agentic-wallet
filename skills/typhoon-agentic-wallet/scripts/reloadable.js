@@ -9,6 +9,19 @@ const ACTIVE_TOPUP_STATUSES = new Set(["queued", "paid", "bridging", "delivered"
 const VERIFIED_KYC_STATUSES = new Set(["verified", "approved", "completed"]);
 const IPV4_OR_IPV6 = /^(?:(?:\d{1,3}\.){3}\d{1,3}|[0-9a-fA-F:]{2,45})$/;
 
+/**
+ * `needs_information`: the primary path is collecting the missing `required_fields` from the human
+ * in chat and submitting them with `reloadable setup --fields`. `verificationUrl`, when Laso gives
+ * one, stays in the output as an optional secondary link.
+ */
+function needsInformationGuidance(fieldList, verificationUrl, before) {
+    return {
+        tellHuman: `Laso's card issuer needs a few additional details (${fieldList}) ${before}. Please share them with me here: your country's national ID or tax ID (such as CPF in Brazil, SSN in the US, or your country's equivalent), and your phone number with its country code. I will also confirm the name and address already saved in your profile.`
+            + (verificationUrl ? ` If you prefer, you can also enter them on this page: ${verificationUrl}` : ""),
+        next: "Ask your human in chat for the missing required fields: their country's national ID or tax ID (e.g. CPF in Brazil, SSN in the US, or the equivalent for their country) and phone number with country code, and confirm any name and address already saved in their Guardrails profile. Then submit them with: typhoon-agent reloadable setup --fields '<json>'. verificationUrl, if present, is an optional secondary link only.",
+    };
+}
+
 export function isKycVerified(kyc) {
     if (!kyc || typeof kyc !== "object")
         return false;
@@ -166,10 +179,7 @@ export async function assertReloadableReady(laso) {
                 requiredFields,
                 ...(prefill ? { prefill } : {}),
                 ...(verificationUrl ? { verificationUrl } : {}),
-                tellHuman: verificationUrl
-                    ? `Laso's card issuer needs a few additional details (${fieldList}) before activating your reloadable card. You can share them with me here, or enter them directly at ${verificationUrl}.`
-                    : `Laso's card issuer needs a few additional details (${fieldList}) before activating your reloadable card. Please share them with me here so I can finish setup.`,
-                next: "Collect the required fields from your human and run: typhoon-agent reloadable setup --fields '<json>' (or hand them verificationUrl)",
+                ...needsInformationGuidance(fieldList, verificationUrl, "before activating your reloadable card"),
             },
         );
     }
@@ -385,10 +395,7 @@ export async function runReloadableSetup(laso, { code, consent = false, email, p
             requiredFields,
             ...(prefill ? { prefill } : {}),
             ...(verificationUrl ? { verificationUrl } : {}),
-            tellHuman: verificationUrl
-                ? `Laso's card issuer needs a few additional details (${fieldList}) to finish activating your reloadable card. Please confirm or share them here, or enter them directly at ${verificationUrl}.`
-                : `Laso's card issuer needs a few additional details (${fieldList}) to finish activating your reloadable card. Please confirm or share them here.`,
-            next: "Collect the required fields from your human and run: typhoon-agent reloadable setup --fields '<json>' (or hand them verificationUrl)",
+            ...needsInformationGuidance(fieldList, verificationUrl, "to finish activating your reloadable card"),
         };
     }
 

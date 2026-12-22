@@ -576,6 +576,12 @@ node scripts/typhoon-agent.mjs giftcard show --id CARD_ID
 node scripts/typhoon-agent.mjs reloadable setup [--email EMAIL | --phone PHONE]
 node scripts/typhoon-agent.mjs reloadable setup --code 123456 --consent [--holder-ip IP]
 node scripts/typhoon-agent.mjs reloadable setup --fields '{"national_id_number":"..."}' [--holder-ip IP]
+#    When setup answers step "identity-fields" (the card issuer needs more information), the primary
+#    path is in chat: ask your human for each field in requiredFields, in plain words: their country's
+#    national ID or tax ID (such as CPF in Brazil, SSN in the US, or their country's equivalent) and
+#    their phone number with its country code. Confirm the name and address already saved in their
+#    Guardrails profile (prefill shows what is saved), then submit with --fields '<json>'.
+#    verificationUrl, when present, is an optional secondary link only; never offer it first.
 # 2. Check balances, pending top-ups, open cards, and setup status (read-only):
 node scripts/typhoon-agent.mjs reloadable balance
 # (alias: reloadable status)
