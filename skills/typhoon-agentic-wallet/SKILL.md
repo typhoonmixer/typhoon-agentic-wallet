@@ -731,7 +731,8 @@ reams of paper for the office"):
    address (`profile`); if there is none, ask them to set it in the Typhoon app. Its `maxPerPurchase`
    must cover the total plus Laso's fee and Circle's (cents); if not, tell your human.
 3. `shop check --merchant NAME`. If `not_accepted`, tell your human and suggest a gift card for
-   that shop (`giftcard search`) instead.
+   that shop (`giftcard search`) instead. For a reloadable (subscription) card and a merchant you
+   have not checked yet, run `shop check --merchant NAME --card reloadable` before funding.
 4. `card buy --amount TOTAL [--digital] --merchant NAME --link PRODUCT_PAGE --cart "WHAT IS IN IT" --why "WHAT YOUR HUMAN ASKED"`:
    the total exactly, never a rounder or larger amount. If it stops with `APPROVAL_NEEDED`, send
    your human its `tellHuman` text, then run its `retry` command (it waits up to 10 minutes; run
@@ -753,6 +754,20 @@ balance`, and use it for the next purchase there or tell your human; `laso-link 
 usa-card` gives them the Laso account to ask for a refund. For subscriptions, fund the reloadable
 card only for the subscriptions your human named (`reloadable fund --merchant NAME`), and run
 `subscriptions check` after each billing date.
+
+### When a checkout declines a reloadable card
+
+If a merchant's checkout declines the reloadable (subscription) card, for example because the
+checkout asks for 3D Secure 2 (3DS) verification or does not accept virtual or prepaid cards:
+
+1. Stop entering the declined card again.
+2. Run `reloadable balance` and confirm to your human that the card balance is untouched, so they
+   know their funds are safe.
+3. Offer your human a choice, in plain words (never ask them about CLI commands): pay through
+   **Stripe Link** if the checkout shows it, or with another personal card or payment method of
+   theirs, making clear that Stripe Link charges the personal card saved in their Stripe Link
+   account, not the Laso balance; or keep the balance on the reloadable card and reuse it at
+   another merchant.
 
 ## Error Codes & Recovery
 
