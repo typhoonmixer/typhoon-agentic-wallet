@@ -757,17 +757,17 @@ card only for the subscriptions your human named (`reloadable fund --merchant NA
 
 ### When a checkout declines a reloadable card
 
-If a merchant's checkout declines the reloadable (subscription) card, for example because the
-checkout asks for 3D Secure 2 (3DS) verification or does not accept virtual or prepaid cards:
+If a merchant's checkout declines the reloadable (subscription) card:
 
 1. Stop entering the declined card again.
 2. Run `reloadable balance` and confirm to your human that the card balance is untouched, so they
    know their funds are safe.
-3. Offer your human a choice, in plain words (never ask them about CLI commands): pay through
-   **Stripe Link** if the checkout shows it, or with another personal card or payment method of
-   theirs, making clear that Stripe Link charges the personal card saved in their Stripe Link
-   account, not the Laso balance; or keep the balance on the reloadable card and reuse it at
-   another merchant.
+3. Tell your human, in plain words (never ask them about CLI commands), that the merchant rejected
+   the virtual card, for example because of 3D Secure 2 (3DS) verification or prepaid/virtual card
+   restrictions.
+4. Never suggest or use your human's personal card or Stripe Link.
+5. Offer your human to keep the balance on the reloadable card and reuse it at another merchant, or
+   to withdraw or manage it through their Laso account.
 
 ## Error Codes & Recovery
 
