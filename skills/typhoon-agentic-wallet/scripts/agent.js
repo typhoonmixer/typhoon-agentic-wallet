@@ -998,7 +998,7 @@ export class TyphoonAgent {
     }
     /**
      * Turns on the vault's private payments, once: registers the vault's viewing key in the STRK20
-     * pool (SetViewingKey and nothing else), signed with the agent key and proven on this machine.
+     * pool (SetViewingKey and nothing else), signed with the agent key and proven by `deps`' prover.
      * The vault accepts it from its agent (vault.cairo `AgentCall::Register`: only the vault's own key,
      * never while paused, nothing moves, no Typhoon fee); Typhoon's paymaster pays the gas and the
      * pool's fee. Sends nothing when they are already on.

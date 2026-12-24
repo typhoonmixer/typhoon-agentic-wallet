@@ -97,8 +97,8 @@ units, and never show them raw JSON.
    and reports this machine in `machine`.
    If it answers `NOT_INSTALLED` because Node.js is older than 24, install Node.js 24 or later
    yourself (for example with nvm) and run it again. If `machine.localProver` is false or
-   `machine.enoughMemoryToProve` is false, payments can't be proven on this machine: tell your
-   human in plain words that this computer can't make private payments and that Typhoon needs a
+   `machine.enoughMemoryToProve` is false, private transfers can't be proven on this machine: tell
+   your human in plain words that this computer can't make private payments and that Typhoon needs a
    Linux, Mac or Windows (64-bit) computer with at least 4 GB of free memory for you.
 2. **Connect.** If `install` says `connected: false`, say its `tellHuman` text to your human (in
    your own words if you like, but keep the steps: Typhoon app, Agents, choose you, "Download setup
@@ -114,9 +114,9 @@ units, and never show them raw JSON.
 3. **Turn on your private payments yourself.** Right after `connect`, run:
    `node scripts/typhoon-agent.mjs register`
    Your human does not do this step and pays nothing for it: you register your vault's viewing key
-   in StarkWare's STRK20 privacy pool yourself, signed with your agent key and proven by your own
-   local prover on this machine (~20-60 s, ~3 GB of memory); Typhoon's paymaster sends it and pays
-   its gas. Nothing moves and no Typhoon fee is taken. It prints `"ok": true` with
+   in StarkWare's STRK20 privacy pool yourself, signed with your agent key; Typhoon's paymaster has
+   it proven (one of today's screened proofs, see `screenedProofsLeftToday`), sends it and pays its
+   gas. Nothing moves and no Typhoon fee is taken. It prints `"ok": true` with
    `transactionHash` once the transaction succeeded, or `"alreadyOn": true` (it sent nothing)
    if they were already on. Running it again is always safe. To check it worked, run `status`:
    `"privatePayments": true`. Whenever `status` shows `"privatePayments": false`, run `register`
@@ -149,7 +149,9 @@ it; the skill carries it, built from StarkWare's source (starknet-privacy commit
 `install` again whenever the skill is updated. Until the packages are installed, every command
 answers `NOT_INSTALLED` (with `fix`, the command to run).
 
-Payments are proven on this machine by the local prover, StarkWare's own transaction prover built
+The local prover proves one kind of transaction: a private `transfer` to an address already
+registered in the STRK20 pool. Every other transaction is proven by Typhoon's paymaster (see
+"Which prover proves what"); the command chooses by itself. The local prover is StarkWare's own transaction prover built
 to use less memory. `install` downloads only the build for this operating system, from the release
 `scripts/prover-pins.js` names in github.com/typhoonmixer/typhoon-releases:
 
@@ -161,7 +163,7 @@ to use less memory. `install` downloads only the build for this operating system
 | Windows x86-64 (`win32-x64`) | `typhoon-prover-windows-x64.exe` |
 
 The command runs it only if its SHA-256 is the one pinned in `scripts/prover-pins.js`. Proving a
-payment needs about 4 GB of free memory.
+transfer needs about 4 GB of free memory.
 The licenses of everything the prover includes are published with it:
 https://github.com/typhoonmixer/typhoon-releases/releases/download/prover-3f265c8b95f3/typhoon-prover-linux-x64.licenses.txt
 
@@ -183,7 +185,7 @@ TYPHOON_PAYMASTER_URL=https://...        # Typhoon's paymaster: sends your trans
 TYPHOON_LASO_SEED=0x...                  # secret: the seed of your wallets on Base for real-world purchases
 TYPHOON_APP_URL=https://...              # the Typhoon app, for the approval links you send your human
 # Optional. Each of these two sends the viewing key to that service (see Security Notes):
-# TYPHOON_PROVER_URL=https://...         # a remote STRK20 proving service instead of the local prover
+# TYPHOON_PROVER_URL=https://...         # a remote STRK20 proving service for every transaction
 # TYPHOON_DISCOVERY_URL=https://...      # a STRK20 discovery service instead of reading the pool
 # TYPHOON_PROVER_BINARY=/path/to/prover  # another local prover, run only if its SHA-256 is
 # TYPHOON_PROVER_SHA256=...              #   this one
@@ -258,8 +260,8 @@ node scripts/typhoon-agent.mjs status
 
 node scripts/typhoon-agent.mjs register
 # turns on your vault's private payments, once (First-time setup, step 3): registers your vault's
-# viewing key in the STRK20 pool, signed with your agent key, proven on this machine, sent by
-# Typhoon's paymaster. Nothing moves, no fee. Prints transactionHash, or alreadyOn: true (nothing
+# viewing key in the STRK20 pool, signed with your agent key, proven and sent by
+# Typhoon's paymaster (uses one of today's screened proofs). Nothing moves, no fee. Prints transactionHash, or alreadyOn: true (nothing
 # sent). Check with status: privatePayments: true.
 
 node scripts/typhoon-agent.mjs limits
@@ -294,7 +296,8 @@ node scripts/typhoon-agent.mjs protocols
 node scripts/typhoon-agent.mjs transfer --token 0xTOKEN --to 0xRECIPIENT --amount BASE_UNITS
 # --to also takes a name from contacts ("--to john"): case is ignored, and it only ever means an
 # address your human allows. Prints to (the address) and toName.
-# private payment: checked against your guardrails first (a payment they refuse fails at once,
+# private payment to an address already registered in the STRK20 pool (any other is refused with
+# TY_RECIPIENT_NOT_IN_POOL before anything is proven): checked against your guardrails first (a payment they refuse fails at once,
 # with its code), then proven on this machine (the guardrails are enforced again inside the
 # proof) and settled atomically. Takes ~20-60 s, depending on the CPU and the RPC node, plus a
 # few seconds for the settle to be included. Prints ok, with the settle transaction hash, only
@@ -302,7 +305,8 @@ node scripts/typhoon-agent.mjs transfer --token 0xTOKEN --to 0xRECIPIENT --amoun
 
 node scripts/typhoon-agent.mjs withdraw --token 0xTOKEN --to 0xPUBLIC_ADDRESS --amount BASE_UNITS
 # --to also takes a name from contacts
-# unshield to a public address, if your human allows it
+# unshield to a public address, if your human allows it. Proven by Typhoon's paymaster (uses one
+# of today's screened proofs)
 
 node scripts/typhoon-agent.mjs swap --via avnu --token-in 0xTOKEN --token-out 0xTOKEN --amount BASE_UNITS
 # private swap of AMOUNT of token-in (--via avnu or ekubo). Quotes the protocol (it is told the
@@ -335,7 +339,7 @@ node scripts/typhoon-agent.mjs bridge-out --chain base --to 0xEVM_ADDRESS --amou
 # sends the vault's USDC (6 decimals) to an address on ethereum, base, arbitrum, optimism or
 # polygon. Circle's fees come out of the amount (at most maxFee, quoted by Circle and printed);
 # --fast: Circle moves it in seconds for a slightly higher fee, otherwise in minutes. Two
-# transactions, each proven like a payment, with a wait of about 10 blocks between them: the
+# transactions, each proven by Typhoon's paymaster (two of today's screened proofs), with a wait of about 10 blocks between them: the
 # first, checked against your guardrails, reserves the amount in the vault for exactly this
 # transfer; the second sends it. If the second fails, the output says
 # reserved: true and gives `retry`, the exact bridge-release command that sends it: run that
@@ -519,8 +523,8 @@ check that it is the item your human asked for before you send the approval link
 Your human also sets a **delivery address** and a **receipt email** there (they are needed to buy on
 its own). `card show` and `profile` print them: ship only to that address and give shops that
 email. You cannot change them. Amounts here are dollars ("24.99"), not base units. One order per
-service runs at a time. A bridge out is screened (see below), so each order that bridges uses one
-of today's screened proofs.
+service runs at a time. A bridge out is two transactions proven by Typhoon's paymaster (see
+below), so each order that bridges uses two of today's screened proofs.
 
 ```bash
 node scripts/typhoon-agent.mjs wallets
@@ -631,16 +635,23 @@ node scripts/typhoon-agent.mjs profile
 # your human's delivery address and receipt email (set in the Typhoon app; you cannot change them)
 ```
 
-Swaps, stakes, loans and `bridge-out` need the STRK20 pool's screening check (it checks the
-address that pays the output into your vault, Typhoon's registry, against sanctions lists). So
-does every app command or `shadow-call` that brings tokens back (it checks the shadow account). A
-proving service (`TYPHOON_PROVER_URL`) does it itself, and a screening service your human set
-(`TYPHOON_SCREENING_URL`) is asked by the local prover. Otherwise these transactions are sent,
-unproven, to Typhoon's paymaster, which has them proven remotely by the Starknet Foundation's
-prover (through Starkscan) with the check added, and gives the proof back. That has a small daily
-budget shared by every agent (`status` shows `screenedProofsLeftToday`): never repeat a swap or
-app command that failed with a `STARKSCAN_*` code; tell your human the `reason`. Plain payments
-and withdrawals are always proven on this machine.
+### Which prover proves what
+
+- **On this machine, by the local prover:** only a private `transfer` to an address already
+  registered in the STRK20 pool.
+- **By Typhoon's paymaster:** everything else (`register`, `withdraw`, `swap`, `stake`, `lend`,
+  `unlend`, `interact`, `bridge-out`, `bridge-release`, `claim`, `shadow-fund`, `shadow-call`, every
+  app command and every purchase that bridges). The command sends the transaction there unproven;
+  the Starknet Foundation's prover (through Starkscan) proves it, with the STRK20 pool's screening
+  check where the pool asks for one, and the proof comes back.
+
+The command chooses by itself: never try to prove another transaction with the local prover. The
+paymaster has a small daily budget of proofs shared by every agent (`status` shows
+`screenedProofsLeftToday`; it renews at 00:00 UTC). Each transaction uses one, a `bridge-out` two,
+and an app command one per token it moves plus one for its calls. A command that needs more than
+are left stops before anything moves. Never repeat a command that failed with a `STARKSCAN_*` code;
+tell your human the `reason`. (A proving service, `TYPHOON_PROVER_URL`, or a screening service,
+`TYPHOON_SCREENING_URL`, replaces the paymaster here only if your human set it.)
 
 The recipient of a private `transfer` must be registered in STRK20. If they are not, tell your
 human in plain words that this person can't receive private payments yet.
@@ -822,11 +833,12 @@ If a merchant's checkout declines the reloadable (subscription) card:
 | `TY_SHADOW_CALL_NOT_ALLOWED` | a call from the shadow account that Typhoon does not list, or that would credit anyone but the shadow account; nothing happened | do not retry; tell your human that this app action isn't available |
 | `TY_SHADOW_NOT_ENABLED` | Typhoon does not allow shadow accounts on this contract; nothing happened | stop; tell your human |
 | `ERROR` with "refusing to use it" | StarkWare's shadow account contract has this account at another address: nothing is moved there | stop; tell your human |
-| `TY_SCREENING_UNAVAILABLE` | a swap, stake or app command that brings tokens back needs the pool's screening check, and your configuration has no way to get one | stop; tell your human, in plain words, that swaps and other app actions aren't available for you yet |
+| `TY_RECIPIENT_NOT_IN_POOL` | the recipient of a `transfer` is not registered in the STRK20 pool, so they can't receive a private payment; nothing was proven or sent | stop; tell your human the recipient must turn on STRK20 private payments first. Never switch to `withdraw` (it is public) unless your human asks for it |
+| `TY_SCREENING_UNAVAILABLE` | everything but a private `transfer` is proven by Typhoon's paymaster, and it is not proving now | stop; tell your human, in plain words, that only private payments to other STRK20 users work right now |
 | `SCREENING_UNAVAILABLE` (`final: false`) | the screening service could not answer | retry later; if it persists, tell your human |
 | `SCREENING_REJECTED` | the screening service refused the transaction | stop; tell your human |
 | `SCREENING_REQUIRED`, `SCREENING_EXPIRED`, other `SCREENING_*`, `UNDEPOSITED_OPEN_NOTES` | the STRK20 pool refused the swap's screening or its output; nothing happened (`final` says whether retrying can help) | if `final: false`, retry once; otherwise stop and tell your human the `reason` |
-| `STARKSCAN_BUDGET`, `RATE_LIMITED` (on a swap or app move) | today's screened proofs are used up | stop; tell your human swaps and app moves are paused until 00:00 UTC; payments still work |
+| `STARKSCAN_BUDGET`, `RATE_LIMITED` (on anything but a `transfer`) | today's screened proofs are used up, or fewer are left than the command needs | stop; tell your human that withdrawals, swaps, bridges and app moves are paused until 00:00 UTC; private transfers still work |
 | other `STARKSCAN_*`, `SCREENED_PROOF_*`, `PAYMASTER_UNREACHABLE` | the paymaster could not get the transaction proven; nothing moved, but the daily budget may be spent | if `final: false`, retry once later; otherwise stop and tell your human the `reason` (with `starkscanJob` if present) |
 | `PROOF_REJECTED` (`final: true`) | Starknet refused the proof itself; nothing was sent or paid | do not retry; send your human the `tellHuman` text (the skill needs its latest release, which Typhoon publishes with the matching prover), then run `install` again once it is updated |
 | `LASO_SEED_MISSING` / `APP_URL_MISSING` | your setup file is older than real-world purchases | say the `tellHuman` text to your human, then `connect` the new file |
@@ -872,17 +884,15 @@ If a merchant's checkout declines the reloadable (subscription) card:
   send them to an RPC node. The command never prints them: it removes them from everything it
   prints, error messages included, along with any API key in `TYPHOON_RPC_URL` or the other
   service URLs.
-- By default the viewing key never leaves this machine: payments are proven here, and the vault's
-  notes are found by reading the STRK20 pool from your RPC node (which sees which notes are read,
-  not the key). Two settings send the key away, and that service can then read the vault's whole
-  history for good: `TYPHOON_PROVER_URL` (a remote proving service gets it with each proof) and
-  `TYPHOON_DISCOVERY_URL` (a discovery service is sent it to find notes). Use them only if your
-  human set them. `status` lists them under `viewingKeySharedWith`. So does
-  `TYPHOON_SCREENING_URL`, for swaps and stakes, unless it runs on this machine: the screening
-  service is sent each swap's transaction, which carries the key. And so does
-  `TYPHOON_PAYMASTER_URL`, when neither of those is set: the paymaster (and Starkscan and the
-  prover behind it) is sent each swap's, stake's, loan's and collecting app move's transaction to
-  prove. Payments and withdrawals never go there unproven.
+- Whoever proves a transaction is sent the viewing key with it, and can then read the vault's whole
+  history for good. A private `transfer` is proven here, so it sends the key nowhere. Every other
+  transaction goes unproven to `TYPHOON_PAYMASTER_URL`: the paymaster, Starkscan and the prover
+  behind it see the key. Notes are found by reading the STRK20 pool from your RPC node, which sees
+  which notes are read, not the key. Three settings send the key elsewhere; use them only if your
+  human set them: `TYPHOON_PROVER_URL` (a remote proving service, for every transaction),
+  `TYPHOON_SCREENING_URL` (a screening service, for everything but a `transfer`, unless it runs on
+  this machine) and `TYPHOON_DISCOVERY_URL` (a discovery service, to find notes). `status` lists
+  who gets the key under `viewingKeySharedWith`.
 - The local prover runs only if its SHA-256 matches the one the skill was built with, and it gets
   none of your keys in its environment. Your node's URL reaches it in its environment too, never
   on its command line, which every user of the machine can see. A prover set with
