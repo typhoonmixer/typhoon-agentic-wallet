@@ -90,7 +90,7 @@
 // (TYPHOON_PAYMASTER_URL), Starkscan and the prover behind it, for every other transaction; or
 // TYPHOON_PROVER_URL, or TYPHOON_SCREENING_URL unless it runs on this machine, when set.
 // TYPHOON_DISCOVERY_URL (a STRK20 discovery service) is sent the key to find notes.
-import { accessSync, chmodSync, constants as fsConstants, existsSync, statSync } from "node:fs";
+import { accessSync, chmodSync, constants as fsConstants, existsSync, readFileSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { Contract, shortString } from "starknet";
 import { rpcProvider } from "./rpc.js";
@@ -112,6 +112,7 @@ import { SERVICES } from "./services.js";
 import { LasoError } from "./laso.js";
 import { homedir } from "node:os";
 import { join } from "node:path";
+const SKILL_VERSION = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
 /** The agent's secrets: scrubbed from everything printed, never echoed in an error. */
 const SECRETS = ["TYPHOON_VIEWING_KEY", "TYPHOON_AGENT_KEY", "TYPHOON_LASO_SEED"];
 /** Service URLs, which often carry an API key: their credential parts are scrubbed too. */
@@ -544,7 +545,7 @@ async function sendBridgeOut(agent, provider, chainId, request) {
     }
     catch (error) {
         throw Object.assign(error instanceof Error ? error : new Error(String(error)), {
-            bridge: { ...summary, reserved: true, retry: releaseCommand(reservation, intent.chain), reservation },
+            bridge: { ...summary, reserved: true, money: `$${usdcDollars(intent.amount)} is reserved in the vault for this transfer (reserveTransaction succeeded). It has not left the vault. Never start another bridge-out for it: once the cause is fixed, retry sends this same reservation.`, retry: releaseCommand(reservation, intent.chain), reservation },
         });
     }
 }
@@ -878,6 +879,7 @@ async function main(argv) {
         await shopCommand(command, args, {
             env,
             print: (value, opts = {}) => print(value, { ...opts, laso: true }),
+            scrub: (text) => redactTokens(redactCardNumbers(redact(text, REDACT))),
             failureOf,
             configDir: configDir(),
             realWorld,
@@ -913,6 +915,7 @@ async function main(argv) {
             ]);
             print({
                 ok: true,
+                version: SKILL_VERSION,
                 ...status,
                 agentTransactions: Number(status.agentTransactions),
                 chainId,
@@ -1032,7 +1035,7 @@ async function main(argv) {
                 if (!error?.bridge)
                     throw error;
                 const { reservation: _r, ...reserved } = error.bridge;
-                print({ ...failureOf(error), ...reserved });
+                print({ ...failureOf(error), ...reserved, tellHuman: "The money is safe: it is set aside in your vault and was not sent. The second step was refused, and I will finish this same transfer once that is fixed." });
                 process.exitCode = 1;
             }
             return;
@@ -1216,6 +1219,7 @@ function failureOf(error) {
             ...(error.charged === false ? { charged: false } : {}),
             ...(error.tellHuman ? { tellHuman: error.tellHuman } : {}),
             ...(error.next ? { next: error.next } : {}),
+            ...(error.cards ? { cards: error.cards } : {}),
             ...(error.setup ? { setup: error.setup } : {}),
             ...(error.kycUrl ? { kycUrl: error.kycUrl } : {}),
             ...(error.verificationUrl ? { verificationUrl: error.verificationUrl } : {}),
@@ -1263,8 +1267,14 @@ function failureOf(error) {
     }
     if (screening)
         return { ok: false, ...screening };
-    return { ok: false, code: "ERROR", reason: error instanceof Error ? error.message : String(error), final: false };
+    const reason = error instanceof Error ? error.message : String(error);
+    // The node did not answer, or refused for rate: nothing to do with the vault or the limits.
+    if (NODE_DOWN.test(`${reason} ${error?.cause?.code ?? ""}`)) {
+        return { ok: false, code: "RPC_UNAVAILABLE", reason: `the Starknet node did not answer: ${reason.slice(0, 400)}`, final: false, next: "wait a minute and run the same command again. If it keeps failing, ask your human for another Starknet node address and run: typhoon-agent rpc --url <address>" };
+    }
+    return { ok: false, code: "ERROR", reason, final: false };
 }
+const NODE_DOWN = /fetch failed|ECONNREFUSED|ECONNRESET|ENOTFOUND|ETIMEDOUT|EAI_AGAIN|too many requests|rate limit|-32029|-32011|-32007|\b(?:429|502|503|504)\b.*(?:gateway|unavailable|too many)/i;
 main(process.argv.slice(2)).catch((error) => {
     print(failureOf(error));
     process.exitCode = 1;

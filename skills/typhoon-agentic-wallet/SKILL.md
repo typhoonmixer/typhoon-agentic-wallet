@@ -1,7 +1,7 @@
 ---
 name: typhoon-agentic-wallet
 description: "Typhoon Agentic Wallet. Private ERC-20 payments, swaps, staking, lending, USDC bridging and Starknet apps for AI agents, through Typhoon and StarkWare's STRK20 privacy pool, under guardrails the human owner sets and every transaction's quantum-resistant STARK proof enforces. Use when asked to pay, send, transfer or withdraw tokens privately from a Typhoon vault, to swap, stake or lend them privately through a protocol the owner allows (AVNU, Ekubo, Endur, Vesu), to send USDC to or receive it from Ethereum, Base, Arbitrum, Optimism or Polygon through StarkWare's Privacy Bridge, to use Troves vaults, Opus troves, SuperVega options, the ArcX points market or OFFMARKET (Polymarket) privately, to buy things in the real world with the vault's USDC (one-time Visa cards, gift cards, Venmo, PayPal and bank payments through Laso, bridged to Base), to report the vault's status, or to say what the agent may still spend. Also use when your human says \"install the skill typhoon-agentic-wallet\" or asks you to set up Typhoon: you then do the whole setup yourself (First-time setup)."
-metadata: {"author":"typhoon","version":"0.4.1"}
+metadata: {"author":"typhoon","version":"0.4.2"}
 keywords: [typhoon-agentic-wallet, agent-wallet-setup, starknet, strk20, typhoon, privacy, private-payments, private-swaps, defi, lending, bridge, cctp, laso, real-world-payments, prepaid-cards, shadow-accounts, troves, opus, supervega, arcx, offmarket, guardrails, agent-wallet, zk-proofs, snip-36, erc20]
 compatibility: "Node.js 24+ with npm; npm packages starknet@10.8.0 and @starkware-libs/starknet-privacy-sdk@0.14.4-rc.2 (from vendor/), installed in this folder from package-lock.json; local prover (downloaded by install for this OS): Linux x86-64 with AVX2 and glibc 2.28+, macOS 11+ (Apple Silicon or Intel) or Windows x86-64, about 4 GB free memory; a Starknet JSON-RPC 0.10 node that serves storage proofs"
 allowed-tools: [Bash, Read]
@@ -94,7 +94,10 @@ units, and never show them raw JSON.
    `npm ci --ignore-scripts --omit=dev` here), checks this machine's operating system and downloads
    only the local prover built for it (Linux, macOS or Windows) from Typhoon's public releases
    (github.com/typhoonmixer/typhoon-releases), keeping it only if its SHA-256 is the pinned one,
-   and reports this machine in `machine`.
+   and reports this machine in `machine`. If it says `updateAvailable: true`, run its `update` first.
+   When your human asks you to install or update this skill and it is already here, or a command this
+   file describes does not exist, run `node scripts/typhoon-agent.mjs version` and update the same way:
+   never answer only "already installed".
    If it answers `NOT_INSTALLED` because Node.js is older than 24, install Node.js 24 or later
    yourself (for example with nvm) and run it again. If `machine.localProver` is false or
    `machine.enoughMemoryToProve` is false, private transfers can't be proven on this machine: tell
@@ -109,7 +112,8 @@ units, and never show them raw JSON.
    it) and deletes the downloaded copy. It never prints a key. If your human sends you the file
    instead (you run on another computer), save it to disk without reading or repeating what is in
    it, and run `connect --file <that path>`. Never ask your human to paste the file's contents
-   into the chat. If you have several Typhoon agents' files, `connect` reports `agentName`: check
+   into the chat. If you are already connected to another vault it changes nothing and answers
+   `DIFFERENT_VAULT`: ask your human first. If you have several Typhoon agents' files, `connect` reports `agentName`: check
    it is you.
 3. **Turn on your private payments yourself.** Right after `connect`, run:
    `node scripts/typhoon-agent.mjs register`
@@ -206,6 +210,7 @@ the Typhoon app.
 | `scripts/typhoon-agent.mjs` | the command you run (`install`, `connect`, and every command below) |
 | `scripts/*.js` | Typhoon's agent code, which the command uses: vault reads, your limits, payment declaration, signing, settling |
 | `scripts/typhoon-prover-*` | the local prover for this OS, downloaded by `install` (see the table above). The command runs it by itself |
+| `scripts/cards.js` | reading a card's details for a checkout, and planning a bill |
 | `scripts/prover-pins.js` | the prover release and each build's SHA-256 (the command checks the prover against it before running it) |
 | `package.json`, `package-lock.json` | the dependencies, pinned |
 | `vendor/` | the STRK20 SDK package |
@@ -257,6 +262,10 @@ node scripts/typhoon-agent.mjs status
 # and typhoonFee: Typhoon's fee on each payment, swap or stake (9.5 STRK), paid out of your
 # vault's private STRK (base units, 18 decimals). privatePayments: whether your vault's private
 # payments are on (false: run register first).
+
+node scripts/typhoon-agent.mjs rpc --url https://NODE_ADDRESS
+# only when your human gives you another Starknet node: checks it is on this vault's chain and
+# serves storage proofs, then changes only that setting
 
 node scripts/typhoon-agent.mjs register
 # turns on your vault's private payments, once (First-time setup, step 3): registers your vault's
@@ -548,15 +557,15 @@ node scripts/typhoon-agent.mjs card buy --order ORDER_ID
 # resumes an order that stopped (the `retry` command a failure prints), waiting for an approval if
 # it needs one: it never pays twice
 
-node scripts/typhoon-agent.mjs card show --id CARD_ID [--type usa|intl|reloadable]
-# the card's number, expiry, CVV and billing address, with your human's deliverTo and
-# receiptEmail, for the checkout you are doing now. The only command that prints them: type them
-# into the shop's payment form and never repeat them in a message to your human, a file, a log or
-# a tool argument other than that form.
+node scripts/typhoon-agent.mjs card show [--type usa|intl|reloadable] [--id CARD_ID] [--order ORDER_ID]
+# THE way to get a card's number, expiry and CVV (see "Getting the card's details"). No id needed:
+# alone, it finds the card that can pay. Also prints the billing address, deliverTo and receiptEmail.
+node scripts/typhoon-agent.mjs card pipe [same flags] -- PROGRAM [ARGS]
+# the same details as one JSON object on the stdin of your own browser script, never printed
 node scripts/typhoon-agent.mjs card record --order ORDER_ID --merchant NAME --ref SHOP_ORDER_NUMBER [--category C] [--note TEXT]
 # after checkout: notes the shop and its order number in your ledger
 node scripts/typhoon-agent.mjs card list [--type usa|intl|reloadable]
-node scripts/typhoon-agent.mjs card balance --id CARD_ID [--type usa|intl]
+node scripts/typhoon-agent.mjs card balance --id CARD_ID [--type usa|intl|reloadable]
 # cards bought (never their numbers), and what is left on one
 node scripts/typhoon-agent.mjs card cancel --order ORDER_ID
 # gives up an order that has not paid Laso; USDC already bridged stays on that service's wallet
@@ -586,15 +595,23 @@ node scripts/typhoon-agent.mjs reloadable setup --fields '{"national_id_number":
 #    their phone number with its country code. Confirm the name and address already saved in their
 #    Guardrails profile (prefill shows what is saved), then submit with --fields '<json>'.
 #    verificationUrl, when present, is an optional secondary link only; never offer it first.
-# 2. Check balances, pending top-ups, open cards, and setup status (read-only):
+# 2. ALWAYS plan a bill first (read-only, moves nothing): which card pays, what is missing, and the
+#    one command to run next. The amount is the bill's, in the bill's currency:
+node scripts/typhoon-agent.mjs reloadable plan --amount 110.00 --currency BRL --merchant 'Claude'
+#    Balances, pending top-ups, cards and setup, on their own (alias: reloadable status):
 node scripts/typhoon-agent.mjs reloadable balance
-# (alias: reloadable status)
-# 3. Fund and create the card in one flow (pre-flight gated; automatically uses Laso account balance for free before bridging; idempotent on retry; reusable by default):
-node scripts/typhoon-agent.mjs reloadable fund --amount 15.99 --merchant "Netflix" --create [--reusable | --single-use] [--why TEXT]
-# Or fund without creating yet, or move already-settled Laso account balance onto the card for free:
-node scripts/typhoon-agent.mjs reloadable fund-from-balance --amount 15.99 [--create] [--reusable | --single-use]
-node scripts/typhoon-agent.mjs reloadable fund --amount 15.99 --from-laso-balance [--create] [--reusable | --single-use]
+# 3. Add money: the command the plan prints. Without --create it tops up the card you already have
+#    (it uses the Laso account balance, then the Base wallet, before bridging), and waits until the
+#    card can spend it (readyToSpend: true):
+node scripts/typhoon-agent.mjs reloadable fund --amount 8.70 --merchant 'Claude' [--cart 'invoice of Dec 24, BRL 110.00'] [--why TEXT]
+#    Only when there is no open card yet, --create funds and creates it (reusable by default):
+node scripts/typhoon-agent.mjs reloadable fund --amount 15.99 --merchant 'Netflix' --create [--reusable | --single-use]
+#    From money already on the Laso account, or a card from a balance already with the issuer:
+node scripts/typhoon-agent.mjs reloadable fund-from-balance --amount 15.99 [--create]
 node scripts/typhoon-agent.mjs reloadable create --amount 15.99 [--reusable | --single-use]
+#    The billing address shops check this card against (your human tells you once; card show then
+#    prints it):
+node scripts/typhoon-agent.mjs reloadable billing [--address 'STREET, CITY, REGION, POSTAL CODE, COUNTRY']
 # 4. Withdraw unused reloadable card balance back to the subscriptions Base wallet (0% fee, $2-$10,000; never accepts external addresses):
 node scripts/typhoon-agent.mjs reloadable withdraw --all [--card CARD_ID]
 node scripts/typhoon-agent.mjs reloadable withdraw --amount 25.00 [--card CARD_ID] [--to-laso-balance]
@@ -634,6 +651,77 @@ node scripts/typhoon-agent.mjs ledger [--csv]
 node scripts/typhoon-agent.mjs profile
 # your human's delivery address and receipt email (set in the Typhoon app; you cannot change them)
 ```
+
+### Getting the card's details (number, expiry, CVV)
+
+Run this. There is nothing to look for anywhere else:
+
+```bash
+node scripts/typhoon-agent.mjs card show
+```
+
+- It works for every card you bought or created: it signs in to Laso with your own key and reads the
+  card. You don't need the Laso dashboard, `laso-link`, an email, or your human. Never ask your human
+  to type the card in, and never look for the number in a browser.
+- With more than one card it answers `CARD_CHOICE` and lists them: run it again with the `--id` of
+  the one this purchase is for (`--type reloadable` for a subscription).
+- **Use it like this:** open the merchant's payment form first, run `card show`, then type
+  `cardNumber`, `expiry` and `cvv` into the form with your browser tool. This works the same when
+  your browser runs on another computer than this command: you carry the values from one tool to the
+  other. The merchant's form is the only place they may go: never a message, a file or a log.
+- Card fields inside a frame (Stripe and similar): click the field, then type into it.
+- If you drive the browser with your own script on this computer, or your tools may not print a card
+  number, use `card pipe -- node your-script.mjs`: the script reads one JSON object from stdin
+  (`cardNumber`, `expMonth`, `expYear`, `expiry`, `cvv`, `billingAddress`, ...) and nothing is printed.
+- **Billing address.** One-time cards print one: enter it exactly. A reloadable card has none at
+  Laso: it is the address your human gave when they verified their identity. If the form asks for it
+  and `billingAddressMissing` is printed, ask them once (`tellHuman`) and save it (`saveIt`). Never
+  guess it.
+- `CARD_APPROVAL_NEEDED` (only a card your human made in another app): say `tellHuman`, wait until
+  they approved, then run it again. `CARD_DETAILS_UNAVAILABLE`: wait a minute and run it again.
+
+### Paying a subscription or a bill (reloadable card)
+
+1. **Read the bill on the merchant's own page**, signed in: the exact amount, its currency, and that
+   it is still unpaid. Never use the advertised price.
+2. **Plan it:** `reloadable plan --amount BILL --currency CUR --merchant 'NAME'`. Do what its `action`
+   says, by running its `next`:
+
+   | `action` | What it means |
+   |---|---|
+   | `pay` | the card already covers the bill: add nothing, go to step 4 |
+   | `fund` | add exactly `addUsd` (step 3) |
+   | `create` | the balance is there, only the card is missing |
+   | `wait` | money is already on its way: never add more; plan again in a minute |
+   | `finish-order` | an order is unfinished: finish that one, never start another |
+   | `setup`, `turn-on`, `over-limit` | say its `tellHuman`, or tell your human its `reason` |
+
+   For a bill in another currency it uses today's rate plus 5% (`--margin` changes it). If your human
+   says how much to add, use their amount. Your human's limit is not a balance and not a price.
+3. **Add the money** with the plan's command. If it stops with `APPROVAL_NEEDED`, send `tellHuman`.
+   If your human then wants another amount, `card cancel --order ID` and start again with the new
+   one. It ends with `readyToSpend: true` once the card can really pay; if `false`, the money is
+   still on its way: check `reloadable balance`, never fund again.
+4. **Get the card** with `card show --type reloadable` and type it into the merchant's form.
+   Adding the card, paying this bill, and making the card the default for the next ones are three
+   different things: do the ones your human asked for, and leave their default as it is.
+5. Check the merchant, the amount and the card's last 4 digits, then submit **once**. A CAPTCHA, a
+   login code or a bank check (3DS) is your human's to do: ask for that one thing.
+6. **It is paid only when the merchant's page says so.** A funded card is not a paid bill. Then run
+   `card record --order ID --merchant 'NAME' --ref INVOICE_NUMBER` and tell your human. If the page
+   does not say paid, tell them it is unpaid or not known yet, and don't submit again before
+   checking the merchant's page and `subscriptions check`.
+
+`--link` is not needed for `reloadable fund`. For a bill behind a sign-in, never pass its private
+address: pass the merchant's public pricing page, or no link, and name the invoice in `--cart`. Put
+text in single quotes: in double quotes the shell eats `$` amounts.
+
+### If an order stops half way
+
+Every failed purchase prints `money`: where the money is. Tell your human that, never just "it
+failed". An order with `reserved: true` set the money aside in the vault, and only its second step
+was refused: run its `resume` command when `resumeWhen` says. Never start a new order or a new
+`bridge-out` for it. `orders` shows every order with its `money`, its `lastFailure` and its `resume`.
 
 ### Which prover proves what
 
@@ -756,8 +844,8 @@ reams of paper for the office"):
    the total exactly, never a rounder or larger amount. If it stops with `APPROVAL_NEEDED`, send
    your human its `tellHuman` text, then run its `retry` command (it waits up to 10 minutes; run
    it again if they need longer). If they say no, `card cancel` the order.
-5. On `ok: true` run its `next` command, enter the card in the shop's checkout with the billing
-   address it gives, the delivery address and receipt email it gives, and place the order.
+5. On `ok: true` run its `next` command (`card show`; see "Getting the card's details"), enter the card
+   in the shop's checkout with the billing address it gives, the delivery address and receipt email it gives, and place the order.
 6. `card record --order ORDER --merchant NAME --ref SHOP_ORDER_NUMBER`, then tell your human it is
    bought: what, from where, the total, the shop's order number, and the two bridge transaction
    hashes. Never the card's number or CVV.
@@ -770,9 +858,9 @@ destinations `bank-recipients` lists, and `payout` only to people your human nam
 each payment was for (`card record` with `--category` and `--note`), and give your human the
 `ledger --csv` when they ask for their books. A card the shop declined keeps its dollars: `card
 balance`, and use it for the next purchase there or tell your human; `laso-link --service
-usa-card` gives them the Laso account to ask for a refund. For subscriptions, fund the reloadable
-card only for the subscriptions your human named (`reloadable fund --merchant NAME`), and run
-`subscriptions check` after each billing date.
+usa-card` gives them the Laso account to ask for a refund. For subscriptions, follow "Paying a subscription or
+a bill", only for the subscriptions your human named, and run `subscriptions check` after each
+billing date.
 
 ### When a checkout declines a reloadable card
 
@@ -840,7 +928,7 @@ If a merchant's checkout declines the reloadable (subscription) card:
 | `SCREENING_REQUIRED`, `SCREENING_EXPIRED`, other `SCREENING_*`, `UNDEPOSITED_OPEN_NOTES` | the STRK20 pool refused the swap's screening or its output; nothing happened (`final` says whether retrying can help) | if `final: false`, retry once; otherwise stop and tell your human the `reason` |
 | `STARKSCAN_BUDGET`, `RATE_LIMITED` (on anything but a `transfer`) | today's screened proofs are used up, or fewer are left than the command needs | stop; tell your human that withdrawals, swaps, bridges and app moves are paused until 00:00 UTC; private transfers still work |
 | other `STARKSCAN_*`, `SCREENED_PROOF_*`, `PAYMASTER_UNREACHABLE` | the paymaster could not get the transaction proven; nothing moved, but the daily budget may be spent | if `final: false`, retry once later; otherwise stop and tell your human the `reason` (with `starkscanJob` if present) |
-| `PROOF_REJECTED` (`final: true`) | Starknet refused the proof itself; nothing was sent or paid | do not retry; send your human the `tellHuman` text (the skill needs its latest release, which Typhoon publishes with the matching prover), then run `install` again once it is updated |
+| `PROOF_REJECTED` (`final: true`) | Starknet refused the proof itself; that transaction was not sent (with `reserved: true`, an earlier one did reserve the money: follow `resume`) | do not retry; send your human the `tellHuman` text (the skill needs its latest release, which Typhoon publishes with the matching prover), then run `install` again once it is updated |
 | `LASO_SEED_MISSING` / `APP_URL_MISSING` | your setup file is older than real-world purchases | say the `tellHuman` text to your human, then `connect` the new file |
 | `TY_SERVICE_OFF` | your human has not turned this service on | say the `tellHuman` text; nothing was paid |
 | `TY_SERVICE_MAX_PER_PURCHASE` | the purchase, with fees, is above your human's max per purchase for this service | stop; tell your human the total and their limit |
@@ -864,6 +952,17 @@ If a merchant's checkout declines the reloadable (subscription) card:
 | `LASO_RATE_LIMITED` / `LASO_UNAVAILABLE` (`final: false`) | Laso is busy or down | retry later |
 | `LASO_REFUSED` / `LASO_NOT_FOUND` | Laso refused the request (its `reason` says why), or the card or payment id is not yours | fix the command if the reason says how; otherwise tell your human |
 | `ORDER_PAYING` / `ORDER_RESERVED` / `ORDER_PAID` (from `card cancel`) | the order can't be cancelled at this step | run its `retry` command instead |
+| `NO_CARD` | no card has money on it | run its `next`: a bill needs `reloadable plan`, a shop `card buy` |
+| `CARD_CHOICE` / `CARD_NOT_FOUND` | more than one card can pay, or no card has that id | run `card show --id` with one from `cards` |
+| `CARD_NOT_READY` (`final: false`) | the card is still being made | run its `next` |
+| `CARD_APPROVAL_NEEDED` (`final: false`) | the card's issuer emailed your human an approval | say `tellHuman`, wait for their yes, then run its `next` |
+| `CARD_DETAILS_UNAVAILABLE` (`final: false`) | the card's issuer did not answer; the card is fine | run its `next` |
+| `CARD_EXISTS` | you already have a reloadable card; nothing was paid | run the same command without `--create` |
+| `BALANCE_UNKNOWN` (`final: false`) | a balance could not be read: it is not zero | run the same command in a minute; never fund or create meanwhile |
+| `RATE_UNKNOWN` | no exchange rate for that currency | find today's rate and plan with the amount in US dollars |
+| `RPC_UNAVAILABLE` (`final: false`) | the Starknet node did not answer | retry in a minute; if it persists, ask your human for another node address and run `rpc --url` |
+| `RPC_UNSUITABLE` | that node is for another chain or serves no storage proofs; nothing changed | ask your human for another |
+| `DIFFERENT_VAULT` / `SETUP_FILE_CHOICE` | the setup file is another agent's, or there are several | say `tellHuman`; run its `next` only with your human's answer |
 | `TY_GUARDRAILS_UNSET` | no guardrails yet, so you may not act | ask your human to set them |
 | `TY_GUARDRAILS_CORRUPT` | your guardrails don't decrypt with your viewing key | stop; tell your human to set them again |
 | `TY_SLOT_USED` (`final: false`) | another of your payments settled first | run it once more |
@@ -904,7 +1003,7 @@ If a merchant's checkout declines the reloadable (subscription) card:
   from you: a payment outside them cannot be proven, whoever asks for it.
 - `TYPHOON_LASO_SEED` gives the keys of your service wallets, which spend whatever USDC is on them
   and sign you in to Laso: the same rules as the other keys. Card numbers, CVVs and gift card codes are printed only by
-  `card show` and `giftcard show`; every other output removes them. Use them for the checkout you
+  `card show` and `giftcard show`, the commands made for it; every other output removes them. Use them for the checkout you
   are doing and never repeat them. The skill pays only Laso's own address on Base, in Base's
   USDC: a payment request for anything else is refused.
 - What is on a service wallet has left the vault: it was counted (and, in "ask" mode, approved)
