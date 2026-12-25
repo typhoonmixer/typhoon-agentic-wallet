@@ -1,7 +1,7 @@
 ---
 name: typhoon-agentic-wallet
 description: "Typhoon Agentic Wallet. Private ERC-20 payments, swaps, staking, lending, USDC bridging and Starknet apps for AI agents, through Typhoon and StarkWare's STRK20 privacy pool, under guardrails the human owner sets and every transaction's quantum-resistant STARK proof enforces. Use when asked to pay, send, transfer or withdraw tokens privately from a Typhoon vault, to swap, stake or lend them privately through a protocol the owner allows (AVNU, Ekubo, Endur, Vesu), to send USDC to or receive it from Ethereum, Base, Arbitrum, Optimism or Polygon through StarkWare's Privacy Bridge, to use Troves vaults, Opus troves, SuperVega options, the ArcX points market or OFFMARKET (Polymarket) privately, to buy things in the real world with the vault's USDC (one-time Visa cards, gift cards, Venmo, PayPal and bank payments through Laso, bridged to Base), to report the vault's status, or to say what the agent may still spend. Also use when your human says \"install the skill typhoon-agentic-wallet\" or asks you to set up Typhoon: you then do the whole setup yourself (First-time setup)."
-metadata: {"author":"typhoon","version":"0.4.2"}
+metadata: {"author":"typhoon","version":"0.4.3"}
 keywords: [typhoon-agentic-wallet, agent-wallet-setup, starknet, strk20, typhoon, privacy, private-payments, private-swaps, defi, lending, bridge, cctp, laso, real-world-payments, prepaid-cards, shadow-accounts, troves, opus, supervega, arcx, offmarket, guardrails, agent-wallet, zk-proofs, snip-36, erc20]
 compatibility: "Node.js 24+ with npm; npm packages starknet@10.8.0 and @starkware-libs/starknet-privacy-sdk@0.14.4-rc.2 (from vendor/), installed in this folder from package-lock.json; local prover (downloaded by install for this OS): Linux x86-64 with AVX2 and glibc 2.28+, macOS 11+ (Apple Silicon or Intel) or Windows x86-64, about 4 GB free memory; a Starknet JSON-RPC 0.10 node that serves storage proofs"
 allowed-tools: [Bash, Read]
@@ -118,7 +118,8 @@ units, and never show them raw JSON.
 3. **Turn on your private payments yourself.** Right after `connect`, run:
    `node scripts/typhoon-agent.mjs register`
    Your human does not do this step and pays nothing for it: you register your vault's viewing key
-   in StarkWare's STRK20 privacy pool yourself, signed with your agent key; Typhoon's paymaster has
+   in StarkWare's STRK20 privacy pool yourself and open your vault's own private channel there (where
+   your change goes), signed with your agent key; Typhoon's paymaster has
    it proven (one of today's screened proofs, see `screenedProofsLeftToday`), sends it and pays its
    gas. Nothing moves and no Typhoon fee is taken. It prints `"ok": true` with
    `transactionHash` once the transaction succeeded, or `"alreadyOn": true` (it sent nothing)
@@ -269,7 +270,7 @@ node scripts/typhoon-agent.mjs rpc --url https://NODE_ADDRESS
 
 node scripts/typhoon-agent.mjs register
 # turns on your vault's private payments, once (First-time setup, step 3): registers your vault's
-# viewing key in the STRK20 pool, signed with your agent key, proven and sent by
+# viewing key in the STRK20 pool and opens its own private channel, signed with your agent key, proven and sent by
 # Typhoon's paymaster (uses one of today's screened proofs). Nothing moves, no fee. Prints transactionHash, or alreadyOn: true (nothing
 # sent). Check with status: privatePayments: true.
 
@@ -893,6 +894,7 @@ If a merchant's checkout declines the reloadable (subscription) card:
 | `TY_RECIPIENT_MAX_PER_TX` | the payment is worth more than your human's limit for this recipient | stop; tell your human the limit (never split the payment to get around it) |
 | `TY_UNKNOWN_RECIPIENT` | no allowed recipient has this name | stop; ask your human who they mean (they can name the address in the Typhoon app) |
 | `TY_NO_FEE_STRK` | your vault's private STRK doesn't cover Typhoon's fee (`typhoonFee`) | stop; ask your human to add STRK to your vault in the Typhoon app |
+| `OWN_CHANNEL_UNCONFIRMED`, `OWN_CHANNEL_MISSING` (`final: false`) | your vault's own private channel had to be opened before this command, and that isn't confirmed yet. What you asked for was not sent | wait 2 minutes, then run the same command again |
 | `TY_FEE_NOT_PAID` | the transaction didn't pay Typhoon's fee | retry once; if it repeats, report it |
 | `TY_AMBIGUOUS_RECIPIENT` | the name matches more than one allowed recipient | ask your human which one, then pay by the full name or the address |
 | `TY_WITHDRAW_NOT_ALLOWED` | withdrawals to public addresses are off | stop; tell your human |

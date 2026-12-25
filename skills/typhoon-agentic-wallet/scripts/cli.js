@@ -94,7 +94,7 @@ import { accessSync, chmodSync, constants as fsConstants, existsSync, readFileSy
 import { fileURLToPath } from "node:url";
 import { Contract, shortString } from "starknet";
 import { rpcProvider } from "./rpc.js";
-import { TyphoonAgent, createAgentPrivateTransfers, staleInputsFrom, } from "./agent.js";
+import { OwnChannelMissingError, OwnChannelUnconfirmedError, TyphoonAgent, createAgentPrivateTransfers, staleInputsFrom, } from "./agent.js";
 import { getAgentFee, getPoolPublicKey, poolScreeningRefusalFrom } from "./chain.js";
 import { TyphoonError, typhoonErrorFrom } from "./guardrails.js";
 import { limitsReport } from "./limits.js";
@@ -321,6 +321,10 @@ function isLoopback(url) {
  * show`, `giftcard show`), and Laso's bearer tokens never print.
  */
 function print(value, opts = {}) {
+    // The vault's own channel had to be opened first (`TyphoonAgent.openOwnChannel`): say what it was.
+    const opened = wiredAgent?.ownChannelTransaction;
+    if (opened)
+        value = { ...value, ownChannel: { transactionHash: opened, paid: "nobody", why: "a first payment would have shown that your vault made it, so your vault's own private channel was opened before it, in a separate transaction. It took one more Typhoon fee and counts as one of your transactions. It happens once" } };
     const scrubbed = opts.laso && !opts.reveal ? withoutCardData(value) : value;
     let text = JSON.stringify(scrubbed, (_k, v) => (typeof v === "bigint" ? `0x${v.toString(16)}` : v), 2);
     if (opts.laso && !opts.reveal)
@@ -419,7 +423,9 @@ async function interactionOf(command, args, provider, chainId) {
  * marker: what every agent transaction is built, proven and sent with. `inPool`: it is a transfer
  * inside the pool (see `proverFor`).
  */
+let wiredAgent;
 async function wire(agent, provider, chainId, { inPool = false, at } = {}) {
+    wiredAgent = agent;
     const strk20 = await loadStrk20();
     const provingProvider = proverFor(strk20, chainId, inPool);
     // One proving block for the notes the SDK picks and for the proof, at which every agent
@@ -438,7 +444,8 @@ async function wire(agent, provider, chainId, { inPool = false, at } = {}) {
         status,
         open: strk20.Open,
         // A note spent by a move the proving block does not see yet (a shadow call, a claim, a
-        // release, the owner's own transaction): the agent waits for it, then wires again here.
+        // release, the owner's own transaction), or the vault's own channel just opened: the agent
+        // waits for it, then wires again here.
         rewire: () => wire(agent, provider, chainId, { inPool }),
     };
 }
@@ -1240,6 +1247,19 @@ function failureOf(error) {
         // Still behind after the agent waited: nothing was proven or sent; the same command works later.
         return { ok: false, code: "NOTES_SETTLING", reason: stale.message, final: false };
     }
+    if (error instanceof OwnChannelUnconfirmedError) {
+        // Only the vault's own channel was sent, not what was asked for: running it again is safe.
+        return {
+            ok: false,
+            code: "OWN_CHANNEL_UNCONFIRMED",
+            ownChannelTransaction: error.transactionHash,
+            reason: error.message,
+            final: false,
+            next: "nothing was paid. Wait 2 minutes, then run the same command again",
+        };
+    }
+    if (error instanceof OwnChannelMissingError)
+        return { ok: false, code: "OWN_CHANNEL_MISSING", reason: error.message, final: false, next: "nothing was paid. Wait 2 minutes, then run the same command again" };
     if (error instanceof ProofRejectedError) {
         // The network refused this prover's proof: nothing was sent, and only a newer skill helps.
         return {
